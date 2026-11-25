@@ -131,6 +131,8 @@ The same applies to NFT-collateralised lending. Build against `NFTLoanProtocol` 
 
 `NFTLoanProtocol` accepts any ERC-721, including the protocol's own position NFTs, `PositionNFT` and `NFTPositionNFT` (addresses in [Deployed Contracts](https://github.com/JamieFrame/The-Gavel-Protocol/blob/main/docs/deployed-contracts.md)). A position pledged as collateral is burned when its own loan settles, and the loan it secures can then never settle ([KI-4](https://github.com/JamieFrame/The-Gavel-Protocol/blob/main/docs/known-issues.md#ki-4--a-position-nft-used-as-collateral-is-burned-when-its-own-loan-settles)). A collection whitelist can leave the two position contracts out.
 
+`NFTLoanProtocol` returns collateral NFTs with `safeTransferFrom` to the borrower or the caller, so a borrower contract without `onERC721Received` cannot get its collateral back ([KI-6](https://github.com/JamieFrame/The-Gavel-Protocol/blob/main/docs/known-issues.md#ki-6--nftloanprotocol-returns-collateral-only-to-addresses-that-can-receive-erc-721)). On both stacks, finalisation mints the positions with `_safeMint`, so a borrower or bidder contract without it makes finalisation revert for everyone until the finalisation window ends ([KI-5](https://github.com/JamieFrame/The-Gavel-Protocol/blob/main/docs/known-issues.md#ki-5--finalisation-can-be-blocked-by-a-party-that-cannot-receive-erc-721)).
+
 ## Next
 
 - [Frontend Guide](frontend.md) — putting a UI on your layer or on the core.

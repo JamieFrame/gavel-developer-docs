@@ -57,6 +57,8 @@ if (await loanProtocol.canFinalize(auctionId)) {
 }
 ```
 
+If the winning bidder or the borrower is a contract that cannot receive the position NFT, `finalizeAuction` reverts for every caller until the finalisation window (3 days, extended by any pause) ends, while `canFinalize` still returns `true`, because it checks timing only. A simulation such as `loanProtocol.finalizeAuction.staticCall(auctionId)` shows the revert. After the window, `claimExpiredAuction` returns the winning bid to the bidder and the collateral to the borrower, and outbid bidders call `claimRefund`. See [KI-5](https://github.com/JamieFrame/The-Gavel-Protocol/blob/main/docs/known-issues.md#ki-5--finalisation-can-be-blocked-by-a-party-that-cannot-receive-erc-721).
+
 Finalisation creates the loan and mints the position NFTs. The `loanId` equals the `auctionId` for that auction. To repay:
 
 ```js
@@ -91,7 +93,7 @@ const owed = await loanProtocol.getPendingRefund(myAddress, USDC_ADDR);
 if (owed > 0n) await (await loanProtocol.claimRefund(USDC_ADDR)).wait();
 ```
 
-If you win, finalisation funds the loan and you hold the lender position NFT. At maturity you receive the repayment. If the borrower defaults, claim the collateral after the grace period:
+If you win, finalisation funds the loan and you hold the lender position NFT. The position is minted to the bidding address with `_safeMint`, so a contract bidder must implement `onERC721Received`, or finalisation reverts for everyone ([KI-5](https://github.com/JamieFrame/The-Gavel-Protocol/blob/main/docs/known-issues.md#ki-5--finalisation-can-be-blocked-by-a-party-that-cannot-receive-erc-721)). At maturity you receive the repayment. If the borrower defaults, claim the collateral after the grace period:
 
 ```js
 if (await loanProtocol.canClaimCollateral(loanId)) {
@@ -129,7 +131,7 @@ await (await loanProtocol.buyPosition(
 )).wait();
 ```
 
-Or negotiate with an offer (`makeMarketplaceOffer` → seller `accept`/`counter`, buyer `acceptMarketplaceCounterOffer`). Note marketplace operations freeze in the `MATURITY_BUFFER` window before maturity — a `MarketplaceFrozen` revert near maturity is expected.
+Or negotiate with an offer (`makeMarketplaceOffer` → seller `accept`/`counter`, buyer `acceptMarketplaceCounterOffer`). These take the position token id (`loanId * 2` borrower, `loanId * 2 + 1` lender) on both stacks; `INFTLoanProtocol.sol` names the first parameter of `makeMarketplaceOffer` and `counterMarketplaceOffer` `loanId`, but the deployed implementation reads it as a token id. Note marketplace operations freeze in the `MATURITY_BUFFER` window before maturity — a `MarketplaceFrozen` revert near maturity is expected.
 
 ---
 
@@ -218,6 +220,8 @@ Common reverts to expect:
 - `Unauthorized` — calling a `…For` function without operator approval.
 - `GracePeriodNotEnded` / `LoanNotMatured` — claiming collateral too early.
 - A loan-token revert on `repayLoan` (on USDC: `Blacklistable: account is blacklisted` or `Pausable: paused`) — USDC refuses the transfer to the current lender-position holder, or is paused; the loan cannot be repaid while it lasts. The holder is `PositionNFT.ownerOf(getLenderTokenId(loanId))`, and USDC exposes `isBlacklisted(address)`. See [KI-3](https://github.com/JamieFrame/The-Gavel-Protocol/blob/main/docs/known-issues.md#ki-3--repayment-reverts-if-the-loan-token-refuses-transfers-to-the-lender-position-holder).
+- `ERC721InvalidReceiver(address)`, or an error raised by the recipient contract itself, on `finalizeAuction` — the winning bidder or the borrower is a contract that does not accept the position NFT. Every call reverts until the finalisation window ends; then `claimExpiredAuction` returns the funds. See [KI-5](https://github.com/JamieFrame/The-Gavel-Protocol/blob/main/docs/known-issues.md#ki-5--finalisation-can-be-blocked-by-a-party-that-cannot-receive-erc-721).
+- `ERC721InvalidReceiver(address)`, or an error raised by the recipient, on `NFTLoanProtocol.cancelAuction`, `claimExpiredAuction`, `repayLoan` or `claimCollateral` — the collateral NFT is returned with `safeTransferFrom`, and the recipient (the borrower or the caller) does not accept ERC-721. A position holder can move the position with `transferFrom` and act from the new address; a borrower contract has no other return path. See [KI-6](https://github.com/JamieFrame/The-Gavel-Protocol/blob/main/docs/known-issues.md#ki-6--nftloanprotocol-returns-collateral-only-to-addresses-that-can-receive-erc-721).
 - `ERC721NonexistentToken(tokenId)` on `NFTLoanProtocol.repayLoan` or `claimCollateral` — the collateral NFT no longer exists. When the collateral is a Gavel position NFT, it was burned when its own loan settled, and this loan cannot settle by either route. Once anyone has called `markDefault` on this loan, its `repayLoan` reverts `LoanNotActive()` instead, and `claimCollateral` still reverts `ERC721NonexistentToken`. See [KI-4](https://github.com/JamieFrame/The-Gavel-Protocol/blob/main/docs/known-issues.md#ki-4--a-position-nft-used-as-collateral-is-burned-when-its-own-loan-settles).
 
 ## Practical notes
