@@ -57,7 +57,7 @@ if (await loanProtocol.canFinalize(auctionId)) {
 }
 ```
 
-If the winning bidder or the borrower is a contract that cannot receive the position NFT, `finalizeAuction` reverts for every caller until the finalisation window (3 days, extended by any pause) ends, while `canFinalize` still returns `true`, because it checks timing only. A simulation such as `loanProtocol.finalizeAuction.staticCall(auctionId)` shows the revert. After the window, `claimExpiredAuction` returns the winning bid to the bidder and the collateral to the borrower, and outbid bidders call `claimRefund`. See [KI-5](https://github.com/JamieFrame/The-Gavel-Protocol/blob/main/docs/known-issues.md#ki-5--finalisation-can-be-blocked-by-a-party-that-cannot-receive-erc-721).
+If the winning bidder or the borrower is a contract that cannot receive the position NFT, `finalizeAuction` reverts for every caller until the finalisation window (3 days, extended by any pause) ends, while `canFinalize` (`LoanProtocol` only) still returns `true`, because it checks timing only. A simulation such as `loanProtocol.finalizeAuction.staticCall(auctionId)` shows the revert. After the window, `claimExpiredAuction` returns the winning bid to the bidder and the collateral to the borrower, and outbid bidders call `claimRefund`. See [KI-5](https://github.com/JamieFrame/The-Gavel-Protocol/blob/main/docs/known-issues.md#ki-5--finalisation-can-be-blocked-by-a-party-that-cannot-receive-erc-721).
 
 Finalisation creates the loan and mints the position NFTs. The `loanId` equals the `auctionId` for that auction. To repay:
 
@@ -93,7 +93,7 @@ const owed = await loanProtocol.getPendingRefund(myAddress, USDC_ADDR);
 if (owed > 0n) await (await loanProtocol.claimRefund(USDC_ADDR)).wait();
 ```
 
-If you win, finalisation funds the loan and you hold the lender position NFT. The position is minted to the bidding address with `_safeMint`, so a contract bidder must implement `onERC721Received`, or finalisation reverts for everyone ([KI-5](https://github.com/JamieFrame/The-Gavel-Protocol/blob/main/docs/known-issues.md#ki-5--finalisation-can-be-blocked-by-a-party-that-cannot-receive-erc-721)). At maturity you receive the repayment. If the borrower defaults, claim the collateral after the grace period:
+If you win, finalisation funds the loan and you hold the lender position NFT. The position is minted to the bidding address with `_safeMint`, so finalisation succeeds only when a contract bidder implements `onERC721Received` and accepts the position NFT; otherwise it reverts for every caller ([KI-5](https://github.com/JamieFrame/The-Gavel-Protocol/blob/main/docs/known-issues.md#ki-5--finalisation-can-be-blocked-by-a-party-that-cannot-receive-erc-721)). At maturity you receive the repayment. If the borrower defaults, claim the collateral after the grace period:
 
 ```js
 if (await loanProtocol.canClaimCollateral(loanId)) {
@@ -182,7 +182,7 @@ await (await listingService.createListedAuction(/* same params as createAuction 
 
 ## Reading state and indexing
 
-For UIs, poll the view functions (`getAuction`, `getLoan`, `getCurrentBid`, `getAuctionTimeRemaining`, `canFinalize`, `canClaimCollateral`, `isPositionListed`, …). For an index or subgraph, watch the events:
+For UIs, poll the view functions (`getAuction`, `getLoan`, `getCurrentBid`, `getAuctionTimeRemaining`, `canFinalize` (`LoanProtocol` only), `canClaimCollateral`, `isPositionListed`, …). For an index or subgraph, watch the events:
 
 - Auctions: `AuctionCreated`, `BidPlaced`, `AuctionFinalized`, `AuctionCancelled`, `AuctionExpiredNoBids`, `AuctionExpiredNotFinalized`.
 - Loans: `LoanRepaid`, `LoanDefaulted`, `LoanDefaultMarked`.
